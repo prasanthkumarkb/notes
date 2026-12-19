@@ -1,0 +1,46 @@
+
+# Common dependencies
+FROM node:20-bookworm-slim AS base
+
+WORKDIR /app
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    python3 make g++ ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY package*.json ./
+
+RUN npm ci
+
+COPY . .
+
+# Development target
+FROM base AS development
+
+ENV NODE_ENV=development
+
+EXPOSE 5000
+
+CMD ["npm", "run", "dev"]
+
+# Prepare production dependencies
+FROM base AS production-deps
+
+RUN npm prune --omit=dev
+
+# Production target
+FROM node:20-bookworm-slim AS production
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+COPY --from=production-deps /app/package*.json ./
+COPY --from=production-deps /app/node_modules ./node_modules
+COPY --from=production-deps /app/src ./src
+COPY --from=production-deps /app/uploads ./uploads
+
+EXPOSE 5000
+
+CMD ["node", "src/server.js"]
